@@ -4,6 +4,7 @@ const SolicitudCotizacion = require("../../../Models/Comercial/SolicitudesCotiza
 const Parametro = require("../../../Models/Comercial/Parametros");
 const TipoDeGasto = require("../../../Models/Comercial/TipoDeGastos");
 const generarCorrelativa = require("./correlativa");
+const validarLaboratorios = require("../../../utils/validarLaboratorios");
 
 const upper = (value) => typeof value === "string" ? value.trim().toUpperCase() : value;
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
@@ -84,6 +85,7 @@ const postCotizacion = async (req, res) => {
     fechaElaboracion,
   } = req.body;
   try {
+    validarLaboratorios(analisis || []);
     if (!proyecto_id || !creadoPor) {
       return res
         .status(400)
@@ -157,7 +159,7 @@ const postCotizacion = async (req, res) => {
       type: "Correcto",
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    return res.status(error.status || 500).json({ message: error.message });
   }
 };
 

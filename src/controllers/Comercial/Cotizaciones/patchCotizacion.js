@@ -2,6 +2,7 @@ const Comercial_Cotizaciones = require("../../../Models/Comercial/Cotizaciones")
 const UserEcosoft = require("../../../Models/Herramientas/User");
 const Parametro = require("../../../Models/Comercial/Parametros");
 const TipoDeGasto = require("../../../Models/Comercial/TipoDeGastos");
+const validarLaboratorios = require("../../../utils/validarLaboratorios");
 
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 const refreshTotals = (cotizacion) => {
@@ -61,6 +62,7 @@ const patchCotizacion = async (req, res) => {
         firmaAprobador,
     } = req.body;
     try {
+        if (analisis) validarLaboratorios(analisis);
         const findCotizacion = await Comercial_Cotizaciones.findById(_id);
         if (!findCotizacion) {
             return res.status(403).json({ message: "Cotización no encontrada" });
@@ -90,7 +92,7 @@ const patchCotizacion = async (req, res) => {
             message: "Cotización actualizada exitosamente", data: updatedCotizacion, type: "Correcto"
         });
     } catch (error) {
-        return res.status(500).json({ message: error.message });
+        return res.status(error.status || 500).json({ message: error.message });
     }
 };
 

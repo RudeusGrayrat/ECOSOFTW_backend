@@ -29,7 +29,12 @@ const ordenServicioSchema = new mongoose.Schema({
   consideracionesMonitoreo: { type: consideracionesMonitoreoSchema, default: () => ({}) },
   estaciones: [stationSchema],
   items: [itemSchema],
-  estado: { type: String, enum: ["BORRADOR", "APROBADO", "ANULADO"], default: "BORRADOR" },
+  estado: { type: String, enum: ["BORRADOR", "REVISADO", "APROBADO", "ANULADO"], default: "BORRADOR" },
+  revisadoPor: { type: mongoose.Schema.Types.ObjectId, ref: "UserEcosoft" },
+  fechaRevision: Date,
+  aprobadoPor: { type: mongoose.Schema.Types.ObjectId, ref: "UserEcosoft" },
+  fechaAprobacion: Date,
+  historialRevision: [{ accion: String, usuario: { type: mongoose.Schema.Types.ObjectId, ref: "UserEcosoft" }, fecha: { type: Date, default: Date.now } }],
   creadoPor: { type: mongoose.Schema.Types.ObjectId, ref: "UserEcosoft" },
 }, { timestamps: true });
 module.exports = mongoose.model("operaciones_ordenes_servicio", ordenServicioSchema);

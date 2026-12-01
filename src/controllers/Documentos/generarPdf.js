@@ -124,7 +124,7 @@ exports.cotizacion = async (req, res) => {
 
 const userName = (user) => user?.colaborador || user?.userName || "";
 const operationalData = (document, order = false) => {
-  const elaboradoPor = document.elaboradoPor || document.cotizacion_id?.creadoPor || document.creadoPor;
+  const elaboradoPor = document.elaboradoPor || document.creadoPor;
   const analista = document.analistaOperaciones?.colaborador || document.analistaOperacionesManual || "";
   const consideraciones = document.consideracionesMonitoreo || {};
   const apoyo = [
@@ -136,6 +136,7 @@ const operationalData = (document, order = false) => {
     : "";
   return {
     codigo: document.codigo,
+    numero_orden: order ? String(document.codigo || "").replace(/^ORDEN DE SERVICIO\s*/i, "") : "",
     codigo_cotizacion: document.cotizacion_id?.correlativaVisible || "",
     fecha_elaboracion: date(document.fechaElaboracion || document.createdAt),
     estado_operacion: document.programacion?.estadoOperacion || document.estado || "",
@@ -157,9 +158,11 @@ const operationalData = (document, order = false) => {
     elaborado_por: userName(elaboradoPor),
     elaboradoPor: userName(elaboradoPor),
     elaboradorPor: userName(elaboradoPor),
-    revisadoPor: analista,
-    aprobadoPor: userName(document.cotizacion_id?.aprobadoPor),
+    revisadoPor: userName(document.revisadoPor),
+    aprobadoPor: userName(document.aprobadoPor),
     firma_elaborado: signaturePath(elaboradoPor),
+    firma_revisado: signaturePath(document.revisadoPor),
+    firma_aprobado: signaturePath(document.aprobadoPor),
     otros_observaciones: document.observacionesGenerales || observacionesGenerales,
     // Checks explícitamente confirmados por Operaciones. El nombre
     // `seguridadd_cliente` conserva la variable ya existente en el Word.
@@ -182,9 +185,9 @@ const operationalData = (document, order = false) => {
 
 exports.plan = async (req, res) => {
   const traceId = randomUUID();
-  try { pdfTrace(traceId, "plan.load.start", { planId: req.params.id }); const plan = await Plan.findById(req.params.id).populate("elaboradoPor analistaOperaciones creadoPor programacion.personal").populate({ path: "cotizacion_id", select: "correlativaVisible creadoPor aprobadoPor", populate: [{ path: "creadoPor", select: "colaborador userName correoElectronico telefono puesto" }, { path: "aprobadoPor", select: "colaborador userName" }] }); if (!plan) return res.status(404).json({ message: "Plan no encontrado", type: "Error" }); return sendPdf(res, operationalData(plan), "PLAN_TRABAJO", plan.codigo.replace(/\s/g, "_"), traceId); } catch (error) { return pdfError(res, error, traceId, req.params.id, "PLAN_TRABAJO"); }
+  try { pdfTrace(traceId, "plan.load.start", { planId: req.params.id }); const plan = await Plan.findById(req.params.id).populate("elaboradoPor analistaOperaciones creadoPor revisadoPor aprobadoPor programacion.personal").populate({ path: "cotizacion_id", select: "correlativaVisible" }); if (!plan) return res.status(404).json({ message: "Plan no encontrado", type: "Error" }); return sendPdf(res, operationalData(plan), "PLAN_TRABAJO", plan.codigo.replace(/\s/g, "_"), traceId); } catch (error) { return pdfError(res, error, traceId, req.params.id, "PLAN_TRABAJO"); }
 };
 exports.orden = async (req, res) => {
   const traceId = randomUUID();
-  try { pdfTrace(traceId, "order.load.start", { orderId: req.params.id }); const order = await Orden.findById(req.params.id).populate("creadoPor").populate({ path: "cotizacion_id", select: "correlativaVisible" }); if (!order) return res.status(404).json({ message: "Orden no encontrada", type: "Error" }); return sendPdf(res, operationalData(order, true), "ORDEN_INTERNA", order.codigo.replace(/\s/g, "_"), traceId); } catch (error) { return pdfError(res, error, traceId, req.params.id, "ORDEN_INTERNA"); }
+  try { pdfTrace(traceId, "order.load.start", { orderId: req.params.id }); const order = await Orden.findById(req.params.id).populate("creadoPor revisadoPor aprobadoPor").populate({ path: "cotizacion_id", select: "correlativaVisible" }); if (!order) return res.status(404).json({ message: "Orden no encontrada", type: "Error" }); return sendPdf(res, operationalData(order, true), "ORDEN_INTERNA", order.codigo.replace(/\s/g, "_"), traceId); } catch (error) { return pdfError(res, error, traceId, req.params.id, "ORDEN_INTERNA"); }
 };

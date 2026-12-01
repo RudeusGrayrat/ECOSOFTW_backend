@@ -1,5 +1,6 @@
 const Cotizacion = require("../../../Models/Comercial/Cotizaciones");
 const AuditLog = require("../../../Models/Herramientas/AuditLog");
+const validarLaboratorios = require("../../../utils/validarLaboratorios");
 
 const normalize = (value) => (value || "").toString().trim().toUpperCase();
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
@@ -68,6 +69,7 @@ const postNuevaVersionCotizacion = async (req, res) => {
 
     const { _id, createdAt, updatedAt, __v, estado, aprobadoPor, firmaAprobador, actualizadoPor, ...base } = original;
     const analisis = normalizeRows(overrides.analisis ?? base.analisis);
+    validarLaboratorios(analisis);
     const gastosOperativos = normalizeRows(overrides.gastosOperativos ?? base.gastosOperativos, true);
     const gastosAdministrativos = normalizeRows(overrides.gastosAdministrativos ?? base.gastosAdministrativos);
     const totals = totalsFromRows(analisis, gastosOperativos, gastosAdministrativos);
@@ -97,7 +99,7 @@ const postNuevaVersionCotizacion = async (req, res) => {
       detalle: `${original.correlativaVisible} → ${correlativaVisible}. Motivo: ${motivo}`,
     });
     return res.status(201).json({ message: `Nueva versión ${nueva.correlativaVisible} creada`, type: "Correcto", data: nueva });
-  } catch (error) { return res.status(500).json({ message: error.message, type: "Error" }); }
+  } catch (error) { return res.status(error.status || 500).json({ message: error.message, type: "Error" }); }
 };
 
 module.exports = postNuevaVersionCotizacion;
