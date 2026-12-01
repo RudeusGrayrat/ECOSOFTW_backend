@@ -181,12 +181,14 @@ const accionDocumento = (Model, esPlan, eliminar) => async (req, res) => {
   try {
     const doc = await Model.findById(req.params.id);
     if (!doc) return res.status(404).json({ message: "Documento no encontrado", type: "Error" });
-    if (eliminar && doc.estado !== "BORRADOR") return res.status(409).json({ message: "Solo se pueden eliminar borradores. Los documentos emitidos deben conservarse.", type: "Advertencia" });
     if (!eliminar && doc.estado === "ANULADO") return res.status(409).json({ message: "El documento ya está anulado.", type: "Advertencia" });
     if (esPlan && await Orden.exists({ plan_id: doc._id })) return res.status(409).json({ message: "El plan tiene una orden vinculada. Resuelve primero esa orden para conservar la trazabilidad.", type: "Advertencia" });
-    if (eliminar) await Model.deleteOne({ _id: doc._id, estado: "BORRADOR" });
+    if (eliminar) {
+      const resultado = await Model.deleteOne({ _id: doc._id, estado: doc.estado });
+      if (!resultado.deletedCount) return res.status(409).json({ message: "El documento cambió mientras se procesaba. Actualiza la lista e inténtalo nuevamente.", type: "Advertencia" });
+    }
     else { doc.estado = "ANULADO"; doc.historialRevision.push({ accion: "ANULAR", usuario: req.user._id, fecha: new Date() }); await doc.save(); }
-    return res.json({ message: eliminar ? "Borrador eliminado" : "Documento anulado", type: "Correcto" });
+    return res.json({ message: eliminar ? "Documento eliminado definitivamente" : "Documento anulado", type: "Correcto" });
   } catch (error) { return res.status(500).json({ message: error.message, type: "Error" }); }
 };
 exports.anularPlan = accionDocumento(Plan, true, false);
