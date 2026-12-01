@@ -27,7 +27,7 @@ router.patch("/ordenes-internas/:id", requireAuth, requirePermission("OPERACIONE
 router.post("/planes-trabajo/:id/pdf", requireAuth, requirePermission("OPERACIONES", "PLANES DE TRABAJO", "VER"), documentos.plan);
 router.post("/ordenes-internas/:id/pdf", requireAuth, requirePermission("OPERACIONES", "ORDENES INTERNAS", "VER"), documentos.orden);
 for (const [ruta, submodulo, modelo] of [["planes-trabajo", "PLANES DE TRABAJO", "Plan"], ["ordenes-internas", "ORDENES INTERNAS", "Orden"]]) {
-  for (const accion of ["revisar", "aprobar", "devolver", "restablecer"]) {
+  for (const accion of ["revisar", "aprobar", "devolver", "restablecer", "observar"]) {
     router.post(`/${ruta}/:id/${accion}`, requireAuth, requirePermission("OPERACIONES", submodulo, accion === "restablecer" ? "CREAR" : "APROBAR"), acciones[accion + modelo]);
   }
 }

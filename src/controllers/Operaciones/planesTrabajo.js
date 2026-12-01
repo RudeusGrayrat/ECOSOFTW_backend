@@ -136,11 +136,11 @@ exports.listarPlanes = async (req, res) => {
     const data = await Plan.find({ estado: { $ne: "ANULADO" } }).select("codigo").sort({ createdAt: -1 }).limit(100).lean();
     return res.json({ data, total: data.length });
   }
-  return listDocuments(req, res, Plan, "cotizacion_id analistaOperaciones elaboradoPor revisadoPor aprobadoPor", ["codigo", "estado", "proyecto.nombre", "proyecto.planta"]);
+  return listDocuments(req, res, Plan, "cotizacion_id analistaOperaciones elaboradoPor revisadoPor aprobadoPor observacionesRevision.usuario", ["codigo", "estado", "proyecto.nombre", "proyecto.planta"]);
 };
 
 exports.listarOrdenes = async (req, res) => {
-  return listDocuments(req, res, Orden, "plan_id cotizacion_id creadoPor revisadoPor aprobadoPor", ["codigo", "estado", "proyecto.nombre", "proyecto.planta"]);
+  return listDocuments(req, res, Orden, "plan_id cotizacion_id creadoPor revisadoPor aprobadoPor observacionesRevision.usuario", ["codigo", "estado", "proyecto.nombre", "proyecto.planta"]);
 };
 
 exports.actualizarPlan = async (req, res) => {
@@ -218,4 +218,16 @@ const cambiarRevision = (Model, accion) => async (req, res) => {
 };
 for (const [nombre, Model] of [["Plan", Plan], ["Orden", Orden]]) {
   for (const accion of ["revisar", "aprobar", "devolver", "restablecer"]) exports[accion + nombre] = cambiarRevision(Model, accion);
+  exports["observar" + nombre] = async (req, res) => {
+    try {
+      const texto = typeof req.body.observacion === "string" ? req.body.observacion.trim() : "";
+      if (!texto || texto.length > 2000) return res.status(400).json({ message: "Escribe una observación de hasta 2000 caracteres.", type: "Advertencia" });
+      const data = await Model.findOneAndUpdate(
+        { _id: req.params.id, estado: { $in: ["BORRADOR", "REVISADO"] } },
+        { $set: { estado: "BORRADOR" }, $unset: { revisadoPor: 1, fechaRevision: 1, aprobadoPor: 1, fechaAprobacion: 1 }, $push: { observacionesRevision: { texto, usuario: req.user._id, fecha: new Date() }, historialRevision: { accion: "OBSERVAR", usuario: req.user._id, fecha: new Date() } } },
+        { new: true, runValidators: true }
+      );
+      return data ? res.json({ data, message: "Observación registrada; el documento queda en borrador para corregirse.", type: "Correcto" }) : res.status(409).json({ message: "El documento ya no admite observaciones.", type: "Advertencia" });
+    } catch (error) { return res.status(500).json({ message: error.message, type: "Error" }); }
+  };
 }

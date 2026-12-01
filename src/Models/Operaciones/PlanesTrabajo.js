@@ -69,6 +69,7 @@ const planTrabajoSchema = new mongoose.Schema({
   aprobadoPor: { type: mongoose.Schema.Types.ObjectId, ref: "UserEcosoft" },
   fechaAprobacion: Date,
   historialRevision: [{ accion: String, usuario: { type: mongoose.Schema.Types.ObjectId, ref: "UserEcosoft" }, fecha: { type: Date, default: Date.now } }],
+  observacionesRevision: [{ texto: { type: String, maxlength: 2000 }, usuario: { type: mongoose.Schema.Types.ObjectId, ref: "UserEcosoft" }, fecha: { type: Date, default: Date.now } }],
   creadoPor: { type: mongoose.Schema.Types.ObjectId, ref: "UserEcosoft" },
 }, { timestamps: true });
 
