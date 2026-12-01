@@ -163,6 +163,7 @@ exports.actualizarPlan = async (req, res) => {
     plan.historialProgramacion.push({ actualizadoPor: req.body.actualizadoPor, motivo: req.body.motivoReprogramacion || "Actualización de programación", antes: before, despues: next });
   }
   Object.assign(plan, changes);
+  plan.revisionContenido = (plan.revisionContenido || 0) + 1;
   const data = await plan.save();
   return res.json({ data, message: "Plan de Monitoreo actualizado", type: "Correcto" });
  } catch (error) { return res.status(error.status || 500).json({ message: error.message, type: "Error" }); }
@@ -172,7 +173,7 @@ exports.actualizarOrden = async (req, res) => {
   const allowed = editableOrderFields;
   const changes = Object.fromEntries(Object.entries(req.body).filter(([key]) => allowed.includes(key)));
   if (changes.items && (!changes.items.length || changes.items.some((item) => !item.laboratorio?.trim()))) return res.status(400).json({ message: "Indica el laboratorio de cada ítem.", type: "Advertencia" });
-  const data = await Orden.findOneAndUpdate({ _id: req.params.id, estado: "BORRADOR" }, changes, { new: true, runValidators: true });
+  const data = await Orden.findOneAndUpdate({ _id: req.params.id, estado: "BORRADOR" }, { $set: changes, $inc: { revisionContenido: 1 } }, { new: true, runValidators: true });
   return data ? res.json({ data, message: "Orden Interna actualizada", type: "Correcto" }) : res.status(404).json({ message: "Orden no encontrada", type: "Error" });
 };
 
@@ -221,13 +222,23 @@ for (const [nombre, Model] of [["Plan", Plan], ["Orden", Orden]]) {
   exports["observar" + nombre] = async (req, res) => {
     try {
       const texto = typeof req.body.observacion === "string" ? req.body.observacion.trim() : "";
-      if (!texto || texto.length > 2000) return res.status(400).json({ message: "Escribe una observación de hasta 2000 caracteres.", type: "Advertencia" });
+      if (texto.length > 2000) return res.status(400).json({ message: "La observación no puede superar 2000 caracteres.", type: "Advertencia" });
+      const entrada = req.body.marcas === undefined ? [] : req.body.marcas;
+      if (!Array.isArray(entrada) || entrada.length > 100) return res.status(400).json({ message: "Se admiten hasta 100 marcas.", type: "Advertencia" });
+      const valido = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1;
+      const marcas = entrada.map((m) => {
+        if (!m || !["COMENTARIO", "RESALTADO", "MARCO", "FLECHA"].includes(m.tipo) || !Number.isInteger(m.pagina) || m.pagina < 1 || m.pagina > 500 || ![m.x, m.y, m.x2, m.y2].every(valido) || !/^#[0-9a-f]{6}$/i.test(m.color || "") || typeof m.texto !== "string" || m.texto.length > 1000) throw Object.assign(new Error("Una marca de revisión contiene datos inválidos."), { status: 400 });
+        return { uid: String(m.uid || "").slice(0, 80), pagina: m.pagina, tipo: m.tipo, x: m.x, y: m.y, x2: m.x2, y2: m.y2, color: m.color, texto: m.texto.trim() };
+      });
+      if (!texto && !marcas.length) return res.status(400).json({ message: "Añade una observación o una marca.", type: "Advertencia" });
+      const revision = Number(req.body.revisionContenido || 0);
+      if (!Number.isInteger(revision) || revision < 0) return res.status(400).json({ message: "Revisión de documento inválida.", type: "Advertencia" });
       const data = await Model.findOneAndUpdate(
-        { _id: req.params.id, estado: { $in: ["BORRADOR", "REVISADO"] } },
-        { $set: { estado: "BORRADOR" }, $unset: { revisadoPor: 1, fechaRevision: 1, aprobadoPor: 1, fechaAprobacion: 1 }, $push: { observacionesRevision: { texto, usuario: req.user._id, fecha: new Date() }, historialRevision: { accion: "OBSERVAR", usuario: req.user._id, fecha: new Date() } } },
+        { _id: req.params.id, estado: { $in: ["BORRADOR", "REVISADO"] }, ...(revision === 0 ? { $or: [{ revisionContenido: 0 }, { revisionContenido: { $exists: false } }] } : { revisionContenido: revision }) },
+        { $set: { estado: "BORRADOR" }, $unset: { revisadoPor: 1, fechaRevision: 1, aprobadoPor: 1, fechaAprobacion: 1 }, $push: { observacionesRevision: { texto, marcas, revisionContenido: revision, usuario: req.user._id, fecha: new Date() }, historialRevision: { accion: "OBSERVAR", usuario: req.user._id, fecha: new Date() } } },
         { new: true, runValidators: true }
       );
       return data ? res.json({ data, message: "Observación registrada; el documento queda en borrador para corregirse.", type: "Correcto" }) : res.status(409).json({ message: "El documento ya no admite observaciones.", type: "Advertencia" });
-    } catch (error) { return res.status(500).json({ message: error.message, type: "Error" }); }
+    } catch (error) { return res.status(error.status || 500).json({ message: error.message, type: "Error" }); }
   };
 }
