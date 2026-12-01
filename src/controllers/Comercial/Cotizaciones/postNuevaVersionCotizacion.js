@@ -1,9 +1,38 @@
 const Cotizacion = require("../../../Models/Comercial/Cotizaciones");
 const AuditLog = require("../../../Models/Herramientas/AuditLog");
 const validarLaboratorios = require("../../../utils/validarLaboratorios");
+const Parametro = require("../../../Models/Comercial/Parametros");
+const TipoDeGasto = require("../../../Models/Comercial/TipoDeGastos");
 
 const normalize = (value) => (value || "").toString().trim().toUpperCase();
 const round2 = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+const idOf = (value) => String(value?._id || value || "");
+const snapshotRows = async (rows, originals, kind, categoria) => {
+  const previous = new Map((originals || []).map((row) => [idOf(row._id), row]));
+  return Promise.all(rows.map(async (row) => {
+    const old = previous.get(idOf(row._id));
+    const field = kind === "parametro" ? "parametro_id" : "tipoDeGasto_id";
+    const snapshot = kind === "parametro" ? "parametroSnapshot" : "gastoSnapshot";
+    const id = idOf(row[field]);
+    if (old && id === idOf(old[field])) {
+      const result = { ...row, [snapshot]: old[snapshot] };
+      if (kind === "gasto" && !id && typeof row.descripcion === "string") {
+        result.gastoSnapshot = { ...old.gastoSnapshot, categoria, tipoDeGasto: "OTRO", descripcion: row.descripcion.trim() };
+      }
+      return result;
+    }
+    if (!id && kind === "gasto") {
+      const descripcion = typeof row.descripcion === "string" ? row.descripcion.trim() : "";
+      if (!descripcion) throw Object.assign(new Error("Indica la descripción del gasto manual"), { status: 400 });
+      return { ...row, tipoDeGasto_id: null, gastoSnapshot: { tipoDeGasto: "OTRO", categoria, descripcion, precio: Number(row.precio ?? row.precioUnitario ?? 0), origen: "MANUAL", unidadReferencia: "FIJO" } };
+    }
+    const item = id && await (kind === "parametro" ? Parametro : TipoDeGasto).findById(id).lean();
+    if (!item || item.estado === "INACTIVO" || (kind === "gasto" && item.categoria !== categoria)) {
+      throw Object.assign(new Error(kind === "parametro" ? "El parámetro seleccionado no existe o está inactivo" : "El gasto seleccionado no corresponde a la categoría o está inactivo"), { status: 400 });
+    }
+    return { ...row, [field]: item._id, [snapshot]: item };
+  }));
+};
 const totalsFromRows = (analisis = [], operativos = [], administrativos = []) => {
   const totalSinIgv = round2([...analisis, ...operativos, ...administrativos].reduce((total, item) => total + Number(item.subtotal || 0), 0));
   const igv = round2(totalSinIgv * 0.18);
@@ -68,10 +97,10 @@ const postNuevaVersionCotizacion = async (req, res) => {
     });
 
     const { _id, createdAt, updatedAt, __v, estado, aprobadoPor, firmaAprobador, actualizadoPor, ...base } = original;
-    const analisis = normalizeRows(overrides.analisis ?? base.analisis);
+    const analisis = normalizeRows(await snapshotRows(overrides.analisis ?? base.analisis, original.analisis, "parametro"));
     validarLaboratorios(analisis);
-    const gastosOperativos = normalizeRows(overrides.gastosOperativos ?? base.gastosOperativos, true);
-    const gastosAdministrativos = normalizeRows(overrides.gastosAdministrativos ?? base.gastosAdministrativos);
+    const gastosOperativos = normalizeRows(await snapshotRows(overrides.gastosOperativos ?? base.gastosOperativos, original.gastosOperativos, "gasto", "OPERATIVO"), true);
+    const gastosAdministrativos = normalizeRows(await snapshotRows(overrides.gastosAdministrativos ?? base.gastosAdministrativos, original.gastosAdministrativos, "gasto", "ADMINISTRATIVO"));
     const totals = totalsFromRows(analisis, gastosOperativos, gastosAdministrativos);
     const nueva = await Cotizacion.create({
       ...base,

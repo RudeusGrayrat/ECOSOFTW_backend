@@ -52,8 +52,7 @@ const gastosCorrespondenACategoria = async (gastos = [], categoria) => {
 const withExpenseSnapshots = async (gastos = [], categoria) => {
   const rawIds = gastos.map((item) => item.tipoDeGasto_id?.toString()).filter(Boolean);
   const ids = [...new Set(rawIds)];
-  if (!ids.length) return gastos;
-  const tipos = await TipoDeGasto.find({ _id: { $in: ids }, categoria, estado: "ACTIVO" }).lean();
+  const tipos = ids.length ? await TipoDeGasto.find({ _id: { $in: ids }, categoria, estado: "ACTIVO" }).lean() : [];
   const byId = new Map(tipos.map((tipo) => [tipo._id.toString(), tipo]));
   if (byId.size !== ids.length) throw new Error("Uno o más gastos no pertenecen a la categoría seleccionada o están inactivos");
   return gastos.map((gasto) => {
