@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const UserEcosoft = require("../../Models/Herramientas/User");
+const perfilSesion = require("../Herramientas/User/perfilSesion");
 const { JWT_SECRET } = process.env;
 
 const verifyToken = async (req, res) => {
@@ -19,8 +20,8 @@ const verifyToken = async (req, res) => {
             .status(401)
             .json({ message: "No se encuentra este usuario" });
         }
-        const userData = userFound.toObject();
-        delete userData.password;
+        if (userFound.estado === "INACTIVO") return res.status(403).json({ message: "Usuario inactivo" });
+        const userData = await perfilSesion(userFound);
         return res.status(200).json(userData);
       });
     } else {

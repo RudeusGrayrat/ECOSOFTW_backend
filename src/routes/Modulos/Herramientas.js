@@ -21,36 +21,45 @@ const hideNotifications = require("../../controllers/Herramientas/Notifications/
 const restoreNotification = require("../../controllers/Herramientas/Notifications/restoreNotification");
 const plantillas = require("../../controllers/Herramientas/Plantillas/plantillasDocumentales");
 const requirePermission = require("../../controllers/auth/requirePermission");
+const { acceso, esSuper, puedeEditar } = require("../../controllers/Herramientas/User/autorizacionUsuarios");
+const User = require("../../Models/Herramientas/User");
+const soloSuper = (req, res, next) => esSuper(req.user) ? next() : res.status(403).json({ message: "Solo el superadministrador puede modificar el catálogo de accesos" });
+const administrarDestino = async (req, res, next) => {
+  try { const target = await User.findById(req.params.id); if (!target) return res.status(404).json({ message: "Usuario no encontrado" });
+    if (!puedeEditar(req.user, target)) return res.status(403).json({ message: "No puedes modificar esta cuenta" }); next();
+  } catch (_) { return res.status(400).json({ message: "Usuario no válido" }); }
+};
+const accionPatch = (req, res, next) => acceso(req.body.estado === "ACTIVO" && Object.keys(req.body).length === 1 ? "APROBAR" : req.body.estado === "INACTIVO" && Object.keys(req.body).length === 1 ? "DESAPROBAR" : "EDITAR")(req, res, next);
 
 const herramientasRouter = Router();
 
 herramientasRouter.get("/public/usuarios/:id/:type", userAssets.publicAsset);
-herramientasRouter.post("/postUsuariosEcosoft", userAssets.uploadAssets, postUsuariosEcosoft);
-herramientasRouter.get("/getUsuariosPaginacion", getUsuariosPaginacion);
-herramientasRouter.get("/getCatalogoAccesos", getCatalogoAccesos);
+herramientasRouter.post("/postUsuariosEcosoft", requireAuth, acceso("CREAR"), userAssets.uploadAssets, postUsuariosEcosoft);
+herramientasRouter.get("/getUsuariosPaginacion", requireAuth, getUsuariosPaginacion);
+herramientasRouter.get("/getCatalogoAccesos", requireAuth, getCatalogoAccesos);
 herramientasRouter.get("/notificaciones", requireAuth, getNotifications);
 herramientasRouter.patch("/notificaciones/:id/leida", requireAuth, markNotificationRead);
 herramientasRouter.delete("/notificaciones/:id", requireAuth, hideNotification);
 herramientasRouter.delete("/notificaciones", requireAuth, hideNotifications);
 herramientasRouter.patch("/notificaciones/:id/restaurar", requireAuth, restoreNotification);
-herramientasRouter.post("/postModule", createModule);
-herramientasRouter.post("/postSubModule", createSubmodule);
-herramientasRouter.post("/postPermission", postPermissions);
+herramientasRouter.post("/postModule", requireAuth, soloSuper, createModule);
+herramientasRouter.post("/postSubModule", requireAuth, soloSuper, createSubmodule);
+herramientasRouter.post("/postPermission", requireAuth, soloSuper, postPermissions);
 herramientasRouter.get("/getPermissionsPaginacion", getPermissionsPaginacion);
-herramientasRouter.patch("/patchPermission/:id", patchPermission);
+herramientasRouter.patch("/patchPermission/:id", requireAuth, soloSuper, patchPermission);
 herramientasRouter.get("/getModules", getModules);
 herramientasRouter.get("/getModulosYSubmodulosPaginacion", getModulosYSubmodulosPaginacion);
-herramientasRouter.patch("/patchModuloYSubmodulo/:id", patchModuloYSubmodulo);
+herramientasRouter.patch("/patchModuloYSubmodulo/:id", requireAuth, soloSuper, patchModuloYSubmodulo);
 
 herramientasRouter.get("/plantillas-documentales", requireAuth, requirePermission("HERRAMIENTAS", "PLANTILLAS", "VER"), plantillas.listar);
 herramientasRouter.post("/plantillas-documentales", requireAuth, requirePermission("HERRAMIENTAS", "PLANTILLAS", "CREAR"), plantillas.upload, plantillas.guardar);
 herramientasRouter.patch("/plantillas-documentales/:id", requireAuth, requirePermission("HERRAMIENTAS", "PLANTILLAS", "EDITAR"), plantillas.upload, plantillas.actualizar);
 herramientasRouter.get("/plantillas-documentales/:tipo/archivo", requireAuth, requirePermission("HERRAMIENTAS", "PLANTILLAS", "VER"), plantillas.descargar);
 
-herramientasRouter.patch("/patchUser/:id", userAssets.uploadAssets, PatchUser)
-herramientasRouter.post("/usuarios/:id/archivo/:type", requireAuth, userAssets.uploadOne, userAssets.replaceAsset);
-herramientasRouter.delete("/usuarios/:id/archivo/:type", requireAuth, userAssets.removeAsset);
+herramientasRouter.patch("/patchUser/:id", requireAuth, userAssets.uploadAssets, accionPatch, administrarDestino, PatchUser)
+herramientasRouter.post("/usuarios/:id/archivo/:type", requireAuth, acceso("EDITAR"), administrarDestino, userAssets.uploadOne, userAssets.replaceAsset);
+herramientasRouter.delete("/usuarios/:id/archivo/:type", requireAuth, acceso("EDITAR"), administrarDestino, userAssets.removeAsset);
 
-herramientasRouter.delete("/deleteDocumentCloudinary", EliminarDocumento);
+herramientasRouter.delete("/deleteDocumentCloudinary", requireAuth, soloSuper, EliminarDocumento);
 
 module.exports = herramientasRouter;

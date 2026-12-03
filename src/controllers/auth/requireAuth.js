@@ -8,6 +8,7 @@ module.exports = async (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded._id).select("-password");
     if (!user) return res.status(401).json({ message: "Usuario no encontrado" });
+    if (user.estado === "INACTIVO") return res.status(403).json({ message: "Usuario inactivo" });
     req.user = user;
     next();
   } catch (_) {

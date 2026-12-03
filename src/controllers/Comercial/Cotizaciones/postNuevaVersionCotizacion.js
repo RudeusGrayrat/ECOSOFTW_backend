@@ -50,7 +50,7 @@ const nextCode = (code, version) => {
   const label = `VR${String(version).padStart(2, "0")}`;
   return /VR\d{2}/.test(code) ? code.replace(/VR\d{2}/, label) : `${code}-${label}`;
 };
-const hasQuotationEditPermission = (user) => (user?.modules || []).some((entry) =>
+const hasQuotationEditPermission = (user) => user?.rol === "SUPERADMIN" || (user?.modules || []).some((entry) =>
   normalize(entry.name) === "COMERCIAL" &&
   normalize(entry.submodule?.name) === "COTIZACIONES" &&
   (entry.submodule?.permissions || []).map(normalize).includes("EDITAR")

@@ -98,7 +98,7 @@ const postCotizacion = async (req, res) => {
       fechaOperacion,
       proyecto.cliente_id?.cliente
     );
-    const solicitudVinculada = solicitud_id || (await SolicitudCotizacion.findOne({ proyecto_id }).sort({ createdAt: -1 }).select("_id"))?._id;
+    const solicitudVinculada = solicitud_id || undefined;
     const solicitud = solicitudVinculada
       ? await SolicitudCotizacion.findById(solicitudVinculada).populate("parametrosSolicitados.parametro_id")
       : null;

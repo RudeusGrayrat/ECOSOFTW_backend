@@ -23,6 +23,7 @@ const userEcosoftSchema = mongoose.Schema(
     password: {
       type: String,
       required: true,
+      select: false,
     },
     photo: {
       type: String,
@@ -34,6 +35,7 @@ const userEcosoftSchema = mongoose.Schema(
       type: String,
       default: "ACTIVO",
     },
+    rol: { type: String, enum: ["SUPERADMIN", "ADMIN", "COLABORADOR"], default: "COLABORADOR" },
     modules: [
       {
         name: {

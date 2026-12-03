@@ -15,6 +15,7 @@ router.post("/ordenes-internas/desde-plan/:planId", requireAuth, requirePermissi
 router.get("/planes-trabajo/previsualizar/:cotizacionId", requireAuth, requirePermission("OPERACIONES", "PLANES DE TRABAJO", "CREAR"), previsualizarPlan);
 router.get("/ordenes-internas/previsualizar/:planId", requireAuth, requirePermission("OPERACIONES", "ORDENES INTERNAS", "CREAR"), previsualizarOrden);
 const puedeListarPlanes = (req, res, next) => {
+  if (req.user.rol === "SUPERADMIN") return next();
   const permisos = (sub, accion) => (req.user.modules || []).some((entry) => entry.name?.toUpperCase() === "OPERACIONES" && entry.submodule?.name?.toUpperCase() === sub && (entry.submodule.permissions || []).some((p) => p.toUpperCase() === accion));
   if (permisos("PLANES DE TRABAJO", "VER")) return next();
   if (permisos("ORDENES INTERNAS", "CREAR")) { req.soloOrigenOrden = true; return next(); }
@@ -31,12 +32,17 @@ for (const [ruta, submodulo, modelo] of [["planes-trabajo", "PLANES DE TRABAJO",
     router.post(`/${ruta}/:id/${accion}`, requireAuth, requirePermission("OPERACIONES", submodulo, accion === "restablecer" ? "CREAR" : "APROBAR"), acciones[accion + modelo]);
   }
 }
-router.get("/cronograma", cronograma.listarCronograma);
-router.get("/bloques-operativos", cronograma.listarBloques);
-router.post("/bloques-operativos", cronograma.crearBloque);
-router.patch("/bloques-operativos/:id", cronograma.actualizarBloque);
-router.delete("/bloques-operativos/:id", cronograma.eliminarBloque);
-router.get("/recursos-operativos", cronograma.listarRecursos);
-router.post("/recursos-operativos", cronograma.crearRecurso);
-router.patch("/recursos-operativos/:id", cronograma.actualizarRecurso);
+router.get("/cronograma", requireAuth, requirePermission("OPERACIONES", "CRONOGRAMA OPERATIVO", "VER"), cronograma.listarCronograma);
+router.get("/bloques-operativos", requireAuth, requirePermission("OPERACIONES", "CRONOGRAMA OPERATIVO", "VER"), cronograma.listarBloques);
+router.post("/bloques-operativos", requireAuth, requirePermission("OPERACIONES", "CRONOGRAMA OPERATIVO", "CREAR"), cronograma.crearBloque);
+router.patch("/bloques-operativos/:id", requireAuth, requirePermission("OPERACIONES", "CRONOGRAMA OPERATIVO", "EDITAR"), cronograma.actualizarBloque);
+router.delete("/bloques-operativos/:id", requireAuth, requirePermission("OPERACIONES", "CRONOGRAMA OPERATIVO", "ELIMINAR"), cronograma.eliminarBloque);
+const recursosLectura = (req, res, next) => {
+  if (req.user.rol === "SUPERADMIN") return next();
+  const allowed = (req.user.modules || []).some((entry) => String(entry.name).toUpperCase() === "OPERACIONES" && ((entry.submodule?.name === "RECURSOS OPERATIVOS" && entry.submodule?.permissions?.includes("VER")) || (entry.submodule?.name === "PLANES DE TRABAJO" && entry.submodule?.permissions?.some((p) => ["CREAR", "EDITAR"].includes(p))) || (entry.submodule?.name === "CRONOGRAMA OPERATIVO" && entry.submodule?.permissions?.some((p) => ["VER", "CREAR", "EDITAR"].includes(p)))));
+  return allowed ? next() : res.status(403).json({ message: "No tienes permiso para consultar recursos" });
+};
+router.get("/recursos-operativos", requireAuth, recursosLectura, cronograma.listarRecursos);
+router.post("/recursos-operativos", requireAuth, requirePermission("OPERACIONES", "RECURSOS OPERATIVOS", "CREAR"), cronograma.crearRecurso);
+router.patch("/recursos-operativos/:id", requireAuth, requirePermission("OPERACIONES", "RECURSOS OPERATIVOS", "EDITAR"), cronograma.actualizarRecurso);
 module.exports = router;

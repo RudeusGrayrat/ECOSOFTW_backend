@@ -40,7 +40,8 @@ exports.replaceAsset = async (req, res) => {
     if (!req.file) return res.status(400).json({ message: "Selecciona una imagen PNG o JPG", type: "Error" });
     const user = await User.findById(req.params.id); if (!user) return res.status(404).json({ message: "Usuario no encontrado", type: "Error" });
     await save(user, type, req.file); await user.save();
-    return res.json({ message: `${type === "foto" ? "Foto" : "Firma"} actualizada correctamente`, type: "Correcto", data: user });
+    const data = user.toObject(); delete data.password;
+    return res.json({ message: `${type === "foto" ? "Foto" : "Firma"} actualizada correctamente`, type: "Correcto", data });
   } catch (error) { return res.status(500).json({ message: error.message, type: "Error" }); }
 };
 exports.removeAsset = async (req, res) => {
@@ -51,7 +52,8 @@ exports.removeAsset = async (req, res) => {
     const key = type === "foto" ? "photoArchivo" : "firmaArchivo"; const urlKey = type === "foto" ? "photo" : "firma";
     if (user[key]?.path) await fs.rm(safePath(user[key].path), { force: true });
     user[key] = undefined; user[urlKey] = ""; await user.save();
-    return res.json({ message: `${type === "foto" ? "Foto" : "Firma"} eliminada`, type: "Correcto", data: user });
+    const data = user.toObject(); delete data.password;
+    return res.json({ message: `${type === "foto" ? "Foto" : "Firma"} eliminada`, type: "Correcto", data });
   } catch (error) { return res.status(500).json({ message: error.message, type: "Error" }); }
 };
 exports.publicAsset = async (req, res) => {
